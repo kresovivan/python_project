@@ -13,5 +13,7 @@
             "username": "postgres"
         }
     ],
-    "editor.formatOnType": true
+    "editor.formatOnType": true,
+    "python-envs.defaultEnvManager": "ms-python.python:system",
+    "python-envs.pythonProjects": []
 }
