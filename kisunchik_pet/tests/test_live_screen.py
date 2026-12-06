@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Тесты на реальном экране: окно, прозрачная отрисовка, голос Windows.
 
 Эти тесты поднимают настоящее окно на рабочем столе, рисуют в него
@@ -11,7 +10,6 @@ import ctypes
 import time
 import unittest
 from ctypes import wintypes
-from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageGrab
@@ -30,9 +28,9 @@ def _make_dpi_aware():
 
 _make_dpi_aware()
 
-from gui.renderer import LayeredRenderer          # noqa: E402
-from gui.screen import VirtualScreen              # noqa: E402
-from gui.window import PetWindow, find_own_window, WINDOW_TITLE  # noqa: E402
+from gui.renderer import LayeredRenderer
+from gui.screen import VirtualScreen
+from gui.window import WINDOW_TITLE, PetWindow, find_own_window
 
 
 def window_rect(hwnd):

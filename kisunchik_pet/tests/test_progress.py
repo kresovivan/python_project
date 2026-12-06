@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Тесты дневника обучения и режима "учебник с закладкой".
 
 Проверяем: порядок слов блока не меняется между запусками, закладка
@@ -149,7 +148,7 @@ class TestTutorWithProgress(unittest.TestCase):
     def test_category_status_and_word_lookup(self):
         """Цифры для меню и поиск карточки по слову."""
         with tempfile.TemporaryDirectory() as tmp:
-            tutor, store = self._make_tutor(tmp)
+            tutor, _store = self._make_tutor(tmp)
             self.assertEqual(tutor.category_status("animals"), (0, 2))
             tutor.set_categories({"animals"})
             tutor.next_word()

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Тесты блоков слов и выбора голоса.
 
 Проверяем без сети и без звука: репетитор фильтрует слова по блокам,
@@ -13,7 +12,7 @@ import unittest
 from pathlib import Path
 
 from core.settings import Settings, load, save
-from core.speech import PERSONAS, ONLINE_VOICES, _ssml, voice_choices
+from core.speech import ONLINE_VOICES, PERSONAS, _ssml, voice_choices
 from core.tutor import EnglishTutor
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"

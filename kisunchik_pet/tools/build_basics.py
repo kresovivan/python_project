@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Добавляет азбуку в словарь котика: алфавит, цифры, первые слова.
 
 Что это в жизни: "первая страница букваря". Без алфавита, цифр и
@@ -167,9 +166,7 @@ def main() -> None:
     words = json.loads(words_path.read_text(encoding="utf-8"))
     cats = json.loads(cats_path.read_text(encoding="utf-8"))
 
-    known = {w[0].lower() for w in words}
     word_to_cat = cats["words"]
-    known_ids = {c["id"] for c in cats["categories"]}
 
     # Блоки азбуки всегда стоят первыми в списке: с них начинают
     # учиться. Пересобираем список каждый раз - так порядок и состав

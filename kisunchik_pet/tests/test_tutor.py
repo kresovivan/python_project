@@ -1,6 +1,6 @@
-# -*- coding: utf-8 -*-
 """Тесты репетитора английского."""
 
+import itertools
 import random
 import unittest
 from pathlib import Path
@@ -31,7 +31,7 @@ class TestEnglishTutor(unittest.TestCase):
     def test_no_immediate_repeat(self):
         """Подряд одно и то же слово не выпадает."""
         words = [self.tutor.next_word() for _ in range(50)]
-        for a, b in zip(words, words[1:]):
+        for a, b in itertools.pairwise(words):
             self.assertIsNot(a, b)
 
     def test_weights_matter(self):
@@ -39,7 +39,8 @@ class TestEnglishTutor(unittest.TestCase):
 
         Берём искусственный словарь: одно тяжёлое слово и много лёгких.
         """
-        import json, tempfile
+        import json
+        import tempfile
         data = [["hard", "трудный", "хард", 10.0]]
         data += [[f"easy{i}", "лёгкое", "изи", 0.01] for i in range(100)]
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False,

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Собрать assets/categories.json из словарей тренажёра.
 
 Источник: english_for_programmers_gui/data/*.txt - там слова уже

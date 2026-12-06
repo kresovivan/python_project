@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Тесты пузыря: картинка собирается, текст не вылезает за края.
 
 Главное правило пузыря: шрифт не уменьшается, растёт сам пузырь -
@@ -8,10 +7,18 @@
 import unittest
 
 import numpy as np
-
-from core.bubble import (BubbleImage, TITLE_SIZE, TEXT_SIZE, _fit_font, _font,
-                         _wrap, _wrap_hard, FONT_REGULAR, FONT_BOLD)
 from PIL import Image, ImageDraw
+
+from core.bubble import (
+    FONT_BOLD,
+    FONT_REGULAR,
+    TITLE_SIZE,
+    BubbleImage,
+    _fit_font,
+    _font,
+    _wrap,
+    _wrap_hard,
+)
 
 
 class TestBubbleImage(unittest.TestCase):
@@ -34,7 +41,6 @@ class TestBubbleImage(unittest.TestCase):
         """Длинный перевод переносится и не выходит за ширину пузыря."""
         probe = Image.new("RGBA", (10, 10))
         d = ImageDraw.Draw(probe)
-        from PIL import ImageFont
         font = _fit_font(d, "x", FONT_REGULAR, 17, 300)
         lines = _wrap(d, "очень длинный перевод который не должен вылезать "
                          "за правый край пузыря ни при каких условиях вообще",

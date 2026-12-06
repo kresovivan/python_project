@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Тест окна прогресса: адаптивная вёрстка без наложений.
 
 Проверяем на живом tkinter, что строки блоков не наезжают друг на
@@ -7,7 +6,7 @@
 Именно наложение строк было главной жалобой на масштабе 200%.
 """
 
-import json
+import itertools
 import tempfile
 import tkinter as tk
 import unittest
@@ -63,7 +62,7 @@ class TestProgressWindowLayout(unittest.TestCase):
             try:
                 spans = row_spans(win.rows)
                 self.assertGreater(len(spans), 20)  # все блоки нарисованы
-                for prev, nxt in zip(spans, spans[1:]):
+                for prev, nxt in itertools.pairwise(spans):
                     self.assertLessEqual(
                         prev[1], nxt[0] + 1,
                         f"строки наложились: {prev} и {nxt}")

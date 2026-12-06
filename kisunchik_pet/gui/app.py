@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Приложение питомца: связывает атлас, окно, репетитора и озвучку.
 
 Что это в жизни: "дрессировщик". Атлас даёт кадры, окно ловит мышку,
@@ -31,12 +30,12 @@ BUBBLE_WIDTH = 470    # минимальная ширина пузыря (дал
 BUBBLE_GAP = 12       # отступ пузыря от края окна
 
 # Цвета меню: сливки и карамель под рыжего котика.
-MENU_STYLE = dict(
-    bg="#FFF9F1", fg="#4A3226",
-    activebackground="#F0913C", activeforeground="#FFFFFF",
-    disabledforeground="#B8A99B", selectcolor="#E87E2B",
-    font=("Segoe UI", 10),
-)
+MENU_STYLE = {
+    "bg": "#FFF9F1", "fg": "#4A3226",
+    "activebackground": "#F0913C", "activeforeground": "#FFFFFF",
+    "disabledforeground": "#B8A99B", "selectcolor": "#E87E2B",
+    "font": ("Segoe UI", 10),
+}
 
 
 class LASTINPUTINFO(ctypes.Structure):
