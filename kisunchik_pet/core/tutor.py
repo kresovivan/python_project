@@ -33,13 +33,15 @@ class Word:
     transcription: str
     weight: float
     category: str = ""
+    ipa: str = ""   # произношение в IPA (для артикуляции); может быть пустым
 
 
 class EnglishTutor:
     """Выбирает слова для показа с учётом весов и разрешённых блоков."""
 
     def __init__(self, words_path: Path, categories_path: Path | None = None,
-                 rng: random.Random | None = None, progress=None):
+                 rng: random.Random | None = None, progress=None,
+                 pronunciation_path: Path | None = None):
         with open(words_path, encoding="utf-8") as f:
             raw = json.load(f)
         self._words = [Word(en=w[0], ru=w[1], transcription=w[2],
@@ -72,6 +74,35 @@ class EnglishTutor:
         self._progress = progress              # дневник обучения или None
         self._by_en = {w.en: w for w in self._words}
         self._cat_cache: dict[str, list[Word]] = {}
+        self._apply_pronunciation(pronunciation_path)
+
+    def _apply_pronunciation(self, path: Path | None) -> None:
+        """Дописать к словам IPA-произношение, если оно есть.
+
+        В words.json третье поле - русская транскрипция ("принт"), а не
+        IPA. Для артикуляционных подсказок нужны настоящие звуки, они
+        лежат в отдельном файле assets/pronunciation.json (собирается
+        скриптом tools/build_articulation.py из CMUdict).
+
+        Файла может не быть - тогда у слов просто не будет IPA, и
+        подсказки молча не покажутся. Старый код от этого не ломается.
+        """
+        if path is None:
+            return
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        if not isinstance(data, dict):
+            return
+        self._words = [
+            Word(en=w.en, ru=w.ru, transcription=w.transcription,
+                 weight=w.weight, category=w.category,
+                 ipa=data.get(w.en, "") or "")
+            for w in self._words
+        ]
+        self._by_en = {w.en: w for w in self._words}
+        self._cat_cache.clear()
 
     def __len__(self) -> int:
         return len(self._words)

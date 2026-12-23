@@ -108,11 +108,16 @@ class BubbleImage:
         return widest
 
     def render(self, title: str, subtitle: str, lines_text: str,
-               tail: str = "bottom-right") -> Image.Image:
+               tail: str = "bottom-right",
+               hint_strip: Image.Image | None = None) -> Image.Image:
         """Картинка RGBA: пузырь с заголовком, подзаголовком и текстом.
 
         tail - куда смотрит хвостик: "bottom-right" (к котику справа снизу)
         или "bottom" (по центру снизу).
+
+        hint_strip - отдельная плашка подсказок (артикуляция). Если дана,
+        клеится внизу под пузырём: общая картинка становится выше, ширина -
+        максимум из ширин пузыря и плашки. Хвостик рисуется от пузыря.
         """
         pad = self.padding
         probe = Image.new("RGBA", (10, 10))
@@ -183,4 +188,17 @@ class BubbleImage:
         for line in text_lines:
             d.text((pad, y), line, font=f_text, fill=(45, 55, 75, 255))
             y += f_text.getbbox(line)[3] + 3
+        # Плашка подсказок (если есть): клеится под пузырём отдельной полосой.
+        # Без хвостика — это самостоятельная зона, не часть пузыря.
+        if hint_strip is not None:
+            hw, hh = hint_strip.size
+            new_w = max(width, hw + 2 * self.padding)
+            new_h = (h + tail_h) + hh + 4
+            full = Image.new("RGBA", (new_w, new_h), (0, 0, 0, 0))
+            full.alpha_composite(img, ((new_w - width) // 2, 0))
+            full.alpha_composite(
+                hint_strip,
+                ((new_w - hw) // 2, h + tail_h + 4),
+            )
+            return full
         return img

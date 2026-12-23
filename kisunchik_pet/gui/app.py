@@ -13,6 +13,8 @@ from pathlib import Path
 from PIL import Image
 
 from core import autostart
+from core.articulation import ArticulationGuide
+from core.articulation_render import render_hint_strip
 from core.atlas import SpriteAtlas
 from core.behavior import BehaviorPolicy
 from core.bubble import BubbleImage
@@ -87,7 +89,8 @@ class KisunchikApp:
         self.progress = ProgressStore(progress_path) if progress_path else None
         self.tutor = EnglishTutor(assets_dir / "words.json",
                                   assets_dir / "categories.json",
-                                  progress=self.progress)
+                                  progress=self.progress,
+                                  pronunciation_path=assets_dir / "pronunciation.json")
         self.speaker = Speaker()
         self.policy = BehaviorPolicy()
         self.screen = VirtualScreen()
@@ -104,6 +107,10 @@ class KisunchikApp:
         self.apply_settings()
 
         self.bubble_maker = BubbleImage(min_width=BUBBLE_WIDTH, max_width=780)
+
+        # Артикуляционные подсказки: каталог грузится один раз, рендерим
+        # по запросу. Если файла нет — пустой каталог, подсказки молчат.
+        self.articulation = ArticulationGuide(assets_dir / "articulation.json")
 
         # Текущее состояние анимации.
         self.state = "idle"
@@ -355,6 +362,14 @@ class KisunchikApp:
         sound_menu.add_cascade(label="Голос озвучки", menu=voice_menu)
         self.window.voice_var.set(s.voice)
 
+        # Подсказки положения рта — отдельная галочка под голосом.
+        sound_menu.add_checkbutton(
+            label="Подсказки произношения",
+            variable=self.window.articulation_var,
+            command=lambda: self.change_settings(
+                show_articulation=bool(self.window.articulation_var.get())))
+        self.window.articulation_var.set(s.show_articulation)
+
         m.add_cascade(label="Вид и поведение", menu=look_menu)
         m.add_cascade(label="Обучение", menu=learn_menu)
         m.add_cascade(label="Озвучка", menu=sound_menu)
@@ -401,11 +416,19 @@ class KisunchikApp:
         cat_title = self.tutor.category_title(word.category)
         subtitle = f"{word.transcription} · {cat_title}" if cat_title \
             else word.transcription
+        # Плашка артикуляции: только при включённой настройке и если
+        # у слова есть IPA-произношение с известными звуками.
+        hints_image = None
+        if self.settings.show_articulation and word.ipa:
+            hints = self.articulation.hints_for(word.ipa)
+            if hints:
+                hints_image = render_hint_strip(hints)
         self._card_image = self.bubble_maker.render(
             title=word.en,
             subtitle=subtitle,
             lines_text=word.ru,
             tail="bottom-right",
+            hint_strip=hints_image,
         )
         self._card_until = self._clock() + CARD_SECONDS
         # Расширяем окно под пузырь: влево на ширину пузыря, вверх на высоту.

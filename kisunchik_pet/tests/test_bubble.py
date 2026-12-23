@@ -79,5 +79,27 @@ class TestBubbleImage(unittest.TestCase):
         self.assertGreater(tall.size[1], short.size[1])
 
 
+class TestBubbleWithHints(unittest.TestCase):
+    def test_hints_make_bubble_taller(self):
+        """Плашка подсказок удлиняет картинку, не расширяет пузырь."""
+        from core.articulation_render import render_hint_strip
+        from core.articulation import ArticulationHint
+        maker = BubbleImage(min_width=340, max_width=760)
+        plain = maker.render("cat", "кэт", "кот")
+        hints_img = render_hint_strip([
+            ArticulationHint("lips_open_wide", "Рот широко", "æ"),
+        ])
+        with_hints = maker.render("cat", "кэт", "кот", hint_strip=hints_img)
+        self.assertGreater(with_hints.size[1], plain.size[1])
+        # Ширина пузыря не раздулась (плашка отдельная, не вписана).
+        self.assertLessEqual(with_hints.size[0], 760)
+
+    def test_no_hints_unchanged(self):
+        """Без плашки поведение старого кода не меняется."""
+        maker = BubbleImage(min_width=340, max_width=760)
+        img = maker.render("cat", "кэт", "кот")
+        self.assertEqual(img.mode, "RGBA")
+
+
 if __name__ == "__main__":
     unittest.main()

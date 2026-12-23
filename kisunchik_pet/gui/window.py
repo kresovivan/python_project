@@ -121,6 +121,7 @@ class PetWindow:
         self.walking_var = tk.IntVar(value=1)
         self.autostart_var = tk.IntVar(value=1)
         self.voice_var = tk.StringVar(value="sapi:auto")
+        self.articulation_var = tk.IntVar(value=0)
         # Галочки блоков слов: id блока -> переменная. Заполняет KisunchikApp.
         self.cat_vars: dict = {}
 

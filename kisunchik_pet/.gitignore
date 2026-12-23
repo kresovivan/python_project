@@ -6,5 +6,22 @@ settings.json
 build/
 dist/
 app/
-*.spec
+# Оставляем KisunchikPet.spec для воспроизводимой сборки (явное имя)
+!KisunchikPet.spec
 KisunchikPet.exe
+
+# Профилирование - временные артефакты
+profile_report.html
+profile_report.json
+profiler.py
+report_atlas.json
+report_bubble.json
+report_tutor.json
+tools/profile_example.py
+
+# IDE
+.vscode/
+
+# Загруженные анатомические SVG (для подсказок): оставляем
+# assets/articulation_dl/Adultvocaltract_clean.jpeg - используется в сборке
+# Retroflex.png и оригинал Adultvocaltract.jpeg - вспомогательные

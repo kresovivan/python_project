@@ -21,6 +21,7 @@ class Settings:
     auto_words: bool = True        # сам показывает слова в простое
     word_every: float = 420        # автопоказ слов: раз в столько секунд
     sound: bool = True             # озвучивать слова голосом
+    show_articulation: bool = False  # показывать схему положения губ под словом
     walking: bool = True           # гулять по экрану самому
     autostart: bool = True         # запускаться вместе с Windows
     voice: str = "sapi:auto"       # голос озвучки (sapi:* или gtts:*)

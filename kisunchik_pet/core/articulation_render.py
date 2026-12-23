@@ -1,0 +1,382 @@
+"""Рендеринг схем положения рта для артикуляционных подсказок.
+
+Источник: сагиттальный разрез из Wikimedia Commons (Adultvocaltract.jpeg
+от Trent Scholl, CC BY-SA). Это профессиональная анатомическая схема
+с уже нарисованными нёбом, языком, надгортанником и глоткой - теми
+частями, которые раньше приходилось рисовать с нуля и получалось плохо.
+
+Подход: берём готовую анатомию как фон и поверх показываем артикуляцию:
+- язык в нужной позиции (красный, поверх существующего);
+- стрелка воздуха (синяя);
+- губы (розовые) для огублённых;
+- IPA-чип с подписью внизу.
+
+Каждая форма - это простой кадр: одна и та же анатомия, разные
+«активные зоны» (цвет, позиция языка, стрелка).
+"""
+
+import json
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from core.articulation import ArticulationHint
+
+# Размер одной картинки на экране: 360 px. Внутри 3 штуки помещаются под
+# пузырём со словом на типичном 1920×1080.
+HINT_SIZE = 360
+
+FONT_REGULAR = r"C:\Windows\Fonts\segoeui.ttf"
+FONT_BOLD = r"C:\Windows\Fonts\segoeuib.ttf"
+
+
+def _load_base() -> Image.Image:
+    """Загрузить базовую анатомическую схему из ассета."""
+    here = Path(__file__).resolve().parent.parent
+    path = here / "assets" / "articulation_dl" / "Adultvocaltract_clean.jpeg"
+    if not path.exists():
+        # Нет файла - делаем «честную пустышку» белого цвета, чтобы не падать.
+        return Image.new("RGBA", (HINT_SIZE, HINT_SIZE), (255, 255, 255, 255))
+    img = Image.open(path).convert("RGBA")
+    # Чтобы лицо было рыжеватым в стиле Кисунчика, накладываем тёплый фильтр.
+    # Сначала делаем белое фон-«бумагой» ярче.
+    return img
+
+
+_BASE = None
+
+
+def _base() -> Image.Image:
+    global _BASE
+    if _BASE is None:
+        _BASE = _load_base()
+    return _BASE.copy()
+
+
+def _ellipse(d, cx, cy, rx, ry, fill=None, outline=None, width=2):
+    d.ellipse((cx - rx, cy - ry, cx + rx, cy + ry),
+              fill=fill, outline=outline, width=width)
+
+
+def _polygon(d, points, fill=None, outline=None, width=2):
+    d.polygon(points, fill=fill, outline=outline, width=width)
+
+
+def _line(d, x1, y1, x2, y2, fill=None, width=2):
+    d.line((x1, y1, x2, y2), fill=fill, width=width)
+
+
+def _arrow(d, x1, y1, x2, y2, fill, width=8):
+    """Толстая стрелка-путь с треугольным наконечником."""
+    _line(d, x1, y1, x2, y2, fill=fill, width=width)
+    # Наконечник: треугольник на острие, повёрнутый в направлении стрелки.
+    import math
+    dx, dy = x2 - x1, y2 - y1
+    n = max(1e-6, (dx * dx + dy * dy) ** 0.5)
+    ux, uy = dx / n, dy / n
+    px, py = -uy, ux
+    tip = [
+        (x2, y2),
+        (x2 - ux * 22 + px * 12, y2 - uy * 22 + py * 12),
+        (x2 - ux * 22 - px * 12, y2 - uy * 22 - py * 12),
+    ]
+    d.polygon(tip, fill=fill)
+
+
+# Палитра.
+COLOR_TONGUE = (220, 80, 100, 255)
+COLOR_TONGUE_OUTLINE = (170, 50, 70, 255)
+COLOR_LIPS = (236, 110, 130, 255)
+COLOR_LIPS_OUTLINE = (190, 70, 90, 255)
+COLOR_AIR = (60, 110, 180, 255)
+COLOR_AIR_DARK = (40, 80, 140, 255)
+COLOR_LABEL = (60, 50, 45, 255)
+COLOR_CHIP_FILL = (255, 248, 236, 245)
+COLOR_CHIP_OUTLINE = (210, 150, 100, 255)
+
+
+def _render_base(width: int) -> Image.Image:
+    """Базовый холст: анатомическая схема, вписанная в квадрат width×width,
+    с белой подложкой вокруг. Цельный фон позволяет клеить картинки в полосу."""
+    base = _base()
+    bw, bh = base.size
+    side = max(bw, bh)
+    sq = Image.new("RGBA", (side, side), (255, 255, 255, 255))
+    sq.alpha_composite(base, ((side - bw) // 2, (side - bh) // 2))
+    return sq.resize((width, width), Image.LANCZOS)
+
+
+# Ориентиры на базовой картинке (377×500). Вид СЛЕВА: нос сверху слева,
+# затылок справа. На исходной схеме буквы H/S/T/J/E/G были удалены, но
+# ориентиры остались на тех же местах:
+# - передний край верхних зубов (рот) ~ (75, 165);
+# - свод нёба у зубов ~ (180, 100);
+# - мягкое нёбо ~ (290, 130);
+# - центральная зона для языка ~ (200, 220);
+# - задняя стенка глотки ~ (290, 280);
+# - горло внизу ~ (220, 400);
+# - носовая полость (слева вверху) ~ (100, 60).
+_ORIG_W = 377
+_ORIG_H = 500
+
+
+def _px(x: float, y: float, size: int) -> tuple[int, int]:
+    """Логическая точка в координатах исходной схемы -> пиксели
+    итогового квадратного холста size×size. Изображение масштабируется с
+    сохранением пропорций и центрируется."""
+    s = size / max(_ORIG_W, _ORIG_H)
+    ox = (size - _ORIG_W * s) / 2
+    oy = (size - _ORIG_H * s) / 2
+    return int(x * s + ox), int(y * s + oy)
+
+
+def _draw_tongue_oval(img, cx: float, cy: float, rx: float, ry: float,
+                      outline=None):
+    """Залить язык в нужной позиции поверх базовой анатомии."""
+    size = img.size[0]
+    d = ImageDraw.Draw(img)
+    px, py = _px(cx, cy, size)
+    s = size / max(_ORIG_W, _ORIG_H)
+    prx, pry = int(rx * s), int(ry * s)
+    d.ellipse((px - prx, py - pry, px + prx, py + pry),
+              fill=COLOR_TONGUE, outline=outline or COLOR_TONGUE_OUTLINE,
+              width=4)
+
+
+def _draw_tongue_tip_out(img, cx: float, cy: float):
+    """Кончик языка между зубами (θ, ð). Клин с широким основанием
+    внутри рта и узким остриём, торчащим наружу ВЛЕВО через зубы.
+    cx - центр клина ВНУТРИ рта; кончик уходит за передний край зубов."""
+    size = img.size[0]
+    d = ImageDraw.Draw(img)
+    pts = []
+    # Внутри рта (широкое основание клина) -> вперёд через зубы (узкий кончик).
+    pts.append(_px(cx + 30, cy - 12, size))   # задний край клина, верх
+    pts.append(_px(cx + 4, cy - 13, size))    # к верхним зубам
+    pts.append(_px(cx - 6, cy - 12, size))    # между зубами
+    pts.append(_px(cx - 22, cy - 10, size))   # кончик выходит наружу
+    pts.append(_px(cx - 28, cy - 4, size))    # остриё
+    pts.append(_px(cx - 22, cy + 4, size))    # симметрично снизу
+    pts.append(_px(cx - 6, cy + 10, size))
+    pts.append(_px(cx + 4, cy + 11, size))    # к нижним зубам
+    pts.append(_px(cx + 30, cy + 10, size))   # задний край, низ
+    d.polygon(pts, fill=COLOR_TONGUE, outline=COLOR_TONGUE_OUTLINE, width=4)
+
+
+def _draw_lips_rounded(img, cx: float, cy: float, r: float):
+    """Губы трубочкой: розовое кольцо с дыркой."""
+    size = img.size[0]
+    d = ImageDraw.Draw(img)
+    px, py = _px(cx, cy, size)
+    s = size / max(_ORIG_W, _ORIG_H)
+    pr = int(r * s)
+    d.ellipse((px - pr, py - pr, px + pr, py + pr),
+              fill=COLOR_LIPS, outline=COLOR_LIPS_OUTLINE, width=4)
+    pr2 = int(pr * 0.36)
+    d.ellipse((px - pr2, py - pr2, px + pr2, py + pr2),
+              fill=COLOR_MOUTH_DARK if False else (60, 30, 35, 255))
+
+
+def _draw_lips_pushed(img, cx: float, cy: float):
+    """Губы вытянуты вперёд (ш, ч): розовый выступ."""
+    size = img.size[0]
+    d = ImageDraw.Draw(img)
+    px, py = _px(cx, cy, size)
+    d.ellipse((px - 22, py - 14, px + 22, py + 14),
+              fill=COLOR_LIPS, outline=COLOR_LIPS_OUTLINE, width=4)
+    d.ellipse((px - 6, py - 5, px + 14, py + 5),
+              fill=(60, 30, 35, 255))
+
+
+def _draw_air_arrow(img, x1: float, y1: float, x2: float, y2: float,
+                    width: float = 10):
+    """Синяя стрелка - путь воздуха через рот."""
+    size = img.size[0]
+    d = ImageDraw.Draw(img)
+    p1 = _px(x1, y1, size)
+    p2 = _px(x2, y2, size)
+    s = size / max(_ORIG_W, _ORIG_H)
+    pw = int(width * s)
+    _arrow(d, p1[0], p1[1], p2[0], p2[1], fill=COLOR_AIR, width=pw)
+
+
+def _add_label(img, text: str, sub: str = ""):
+    """Подпись «звук + пояснение» снизу картинки, в нижней пустой зоне."""
+    size = img.size[0]
+    d = ImageDraw.Draw(img)
+    f_sym = ImageFont.truetype(FONT_BOLD, 30)
+    f_label = ImageFont.truetype(FONT_REGULAR, 14)
+    # Плашка под подпись - компактная, в самом низу.
+    sym_w = int(d.textlength(text, font=f_sym))
+    pad = 12
+    margin = 10
+    chip_w = sym_w + pad * 2
+    chip_h = 38
+    chip_x = (size - chip_w) // 2
+    chip_y = size - chip_h - margin
+    d.rounded_rectangle((chip_x, chip_y, chip_x + chip_w,
+                         chip_y + chip_h),
+                        radius=14, fill=COLOR_CHIP_FILL,
+                        outline=COLOR_CHIP_OUTLINE, width=2)
+    d.text((size // 2, chip_y + chip_h // 2), text, fill=COLOR_LABEL,
+           font=f_sym, anchor="mm")
+    # Подпись русским языком - в плашке под основным чипом.
+    if sub:
+        d.text((size // 2, chip_y + chip_h + 12), sub,
+               fill=COLOR_LABEL, font=f_label, anchor="mt")
+
+
+# Каталог: имя формы -> (функция рисования, IPA-символ, подпись).
+# Подпись короткая, на русском, чтобы сразу было понятно.
+_FORMS: dict = {
+    "tongue_between_teeth":     ("tip",   "θ", "Кончик между зубами"),
+    "tongue_between_teeth_voiced": ("tip", "ð", "Кончик между зубами"),
+    "tongue_behind_teeth":      ("near",  "t", "У дёсен"),
+    "tongue_alveolar":          ("near",  "d", "У дёсен"),
+    "tongue_palatal":           ("front",  "ʃ", "Язык к нёбу"),
+    "tongue_velar":             ("back",   "k", "К заднему нёбу"),
+    "tongue_uvular":            ("back",   "q", "К заднему нёбу"),
+    "tongue_curled_back":       ("curl",   "ɝ", "Загнут назад"),
+    "tongue_high_front":        ("front",  "i", "Язык высоко"),
+    "tongue_low_front":         ("low",    "æ", "Язык низко"),
+    "tongue_low_back":          ("back_low", "ɑ", "Язык назад-вниз"),
+    "tongue_low_back_rounded":  ("back_low_r", "ɔ", "Губы трубочкой"),
+    "tongue_mid_central":       ("mid",    "ə", "Язык расслаблен"),
+    "lips_open_wide":           ("open_wide", "a", "Рот широко открыт"),
+    "lips_open_mid":            ("open_mid",  "ɛ", "Рот полуоткрыт"),
+    "lips_open_small":          ("open_small","ɪ", "Рот чуть открыт"),
+    "lips_neutral":             ("neutral",   "n", "Рот закрыт"),
+    "lips_rounded":             ("rounded",   "u", "Губы трубочкой"),
+    "lips_rounded_strong":      ("rounded_s", "u", "Губы сильной трубочкой"),
+    "lips_pushed":              ("pushed",    "ʃ", "Губы вытянуты вперёд"),
+    "neutral_schwa":            ("neutral",   "ə", "Язык расслаблен"),
+    "nasal_air":                ("nasal",     "ŋ", "Воздух через нос"),
+}
+
+
+def render_hint(shape: str) -> Image.Image:
+    """Одна схема положения рта для подсказки. Только анатомия,
+    без подписи - подпись добавляется в полосе ниже."""
+    if shape not in _FORMS:
+        shape = "neutral_schwa"
+
+    mode, symbol, label = _FORMS[shape]
+    img = _render_base(HINT_SIZE)
+    d = ImageDraw.Draw(img)
+
+    # Координаты под анатомию Adultvocaltract_clean.jpeg (377×500).
+    # Рот (передний край зубов): ~(75, 165).
+    # Центральная зона для языка: ~(200, 220).
+    # Заднее нёбо: ~(290, 130).
+    # Глотка (вниз): ~(220, 360).
+    # Нос (слева вверху): ~(100, 60).
+
+    if mode == "tip":
+        # θ, ð: кончик между зубами. Клин внутри рта, остриё торчит
+        # наружу влево через передний край зубов (x≈75).
+        _draw_tongue_tip_out(img, 130, 165)
+        # Стрелка воздуха: из глотки прямо к выходу через зубы.
+        _draw_air_arrow(img, 220, 290, 110, 180, width=8)
+    elif mode == "near":
+        # t, d: язык у дёсен, обычный рот.
+        _draw_tongue_oval(img, 130, 200, 38, 16)
+        _draw_air_arrow(img, 240, 320, 110, 200, width=8)
+    elif mode == "front":
+        # ʃ: язык высоко у нёба, губы вытянуты.
+        _draw_tongue_oval(img, 220, 180, 38, 14)
+        _draw_air_arrow(img, 240, 320, 130, 220, width=8)
+        _draw_lips_pushed(img, 80, 200)
+    elif mode == "back":
+        # k, q: язык у заднего нёба (там, где кончается твёрдое и
+        # начинается мягкое нёбо - сверху-сзади).
+        _draw_tongue_oval(img, 240, 200, 36, 18)
+        _draw_air_arrow(img, 280, 340, 200, 220, width=8)
+    elif mode == "curl":
+        # ɝ: загнутый назад (ретрофлекс).
+        _draw_tongue_oval(img, 250, 190, 32, 16)
+        _draw_air_arrow(img, 280, 330, 170, 210, width=8)
+    elif mode == "back_low":
+        # ɑ: язык низко и сзади.
+        _draw_tongue_oval(img, 260, 280, 40, 16)
+        _draw_air_arrow(img, 240, 360, 150, 280, width=8)
+    elif mode == "back_low_r":
+        # ɔ: огублённый низкий задний.
+        _draw_tongue_oval(img, 260, 280, 38, 16)
+        _draw_lips_rounded(img, 80, 200, 14)
+    elif mode == "mid":
+        # ə: шва, язык расслаблен.
+        _draw_tongue_oval(img, 200, 250, 40, 16)
+        _draw_air_arrow(img, 240, 340, 130, 260, width=8)
+    elif mode == "open_wide":
+        # a: рот широко открыт.
+        _draw_tongue_oval(img, 200, 270, 44, 16)
+        _draw_air_arrow(img, 240, 360, 130, 270, width=8)
+    elif mode == "open_mid":
+        # ɛ.
+        _draw_tongue_oval(img, 200, 260, 40, 16)
+        _draw_air_arrow(img, 240, 350, 130, 260, width=8)
+    elif mode == "open_small":
+        # ɪ.
+        _draw_tongue_oval(img, 200, 250, 38, 15)
+        _draw_air_arrow(img, 240, 350, 130, 250, width=8)
+    elif mode == "low":
+        # æ: язык сильно вниз-вперёд.
+        _draw_tongue_oval(img, 180, 290, 42, 16)
+        _draw_air_arrow(img, 240, 360, 110, 290, width=8)
+    elif mode == "neutral":
+        # m, n: рот закрыт, язык у нёба.
+        _draw_tongue_oval(img, 220, 180, 38, 14)
+    elif mode == "rounded":
+        # u: губы трубочкой, язык высоко сзади.
+        _draw_tongue_oval(img, 250, 200, 30, 16)
+        _draw_lips_rounded(img, 70, 180, 22)
+    elif mode == "rounded_s":
+        # u сильнее.
+        _draw_tongue_oval(img, 250, 200, 28, 16)
+        _draw_lips_rounded(img, 70, 180, 16)
+    elif mode == "pushed":
+        # ʃ, ʒ: губы вперёд.
+        _draw_tongue_oval(img, 220, 180, 38, 14)
+        _draw_lips_pushed(img, 80, 200)
+        _draw_air_arrow(img, 240, 320, 130, 220, width=8)
+    elif mode == "nasal":
+        # ŋ: воздух через нос (стрелка идёт в нос).
+        _draw_tongue_oval(img, 290, 200, 30, 18)
+        # Стрелка от глотки вверх-влево к носу.
+        _draw_air_arrow(img, 240, 320, 110, 80, width=8)
+
+    return img
+
+
+def render_hint_strip(hints: list[ArticulationHint]) -> Image.Image:
+    """Горизонтальная полоска подсказок с подписями под каждой картинкой."""
+    if not hints:
+        return Image.new("RGBA", (1, 1), (0, 0, 0, 0))
+    pad = 14
+    label_h = 70   # высота полосы под картинкой для подписи
+    cell_w = HINT_SIZE + pad
+    total_w = cell_w * len(hints) + pad
+    total_h = HINT_SIZE + label_h + pad * 2
+    out = Image.new("RGBA", (total_w, total_h), (0, 0, 0, 0))
+    f_sym = ImageFont.truetype(FONT_BOLD, 30)
+    f_label = ImageFont.truetype(FONT_REGULAR, 15)
+    for i, hint in enumerate(hints):
+        pic = render_hint(hint.shape)
+        out.alpha_composite(pic, (pad + i * cell_w, pad))
+        d = ImageDraw.Draw(out)
+        cx = pad + i * cell_w + HINT_SIZE // 2
+        # Чип с IPA-символом под картинкой.
+        sw = int(d.textlength(hint.symbol, font=f_sym))
+        chip_y = HINT_SIZE + pad + 4
+        chip_w = sw + 28
+        chip_h = 40
+        d.rounded_rectangle((cx - chip_w / 2, chip_y,
+                             cx + chip_w / 2, chip_y + chip_h),
+                            radius=16, fill=COLOR_CHIP_FILL,
+                            outline=COLOR_CHIP_OUTLINE, width=2)
+        d.text((cx, chip_y + chip_h / 2), hint.symbol, fill=COLOR_LABEL,
+               font=f_sym, anchor="mm")
+        # Подпись русским языком под чипом.
+        d.text((cx, chip_y + chip_h + 8), hint.label, fill=COLOR_LABEL,
+               font=f_label, anchor="mt")
+    return out
