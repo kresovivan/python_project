@@ -15,7 +15,6 @@
 «активные зоны» (цвет, позиция языка, стрелка).
 """
 
-import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -70,7 +69,6 @@ def _arrow(d, x1, y1, x2, y2, fill, width=8):
     """Толстая стрелка-путь с треугольным наконечником."""
     _line(d, x1, y1, x2, y2, fill=fill, width=width)
     # Наконечник: треугольник на острие, повёрнутый в направлении стрелки.
-    import math
     dx, dy = x2 - x1, y2 - y1
     n = max(1e-6, (dx * dx + dy * dy) ** 0.5)
     ux, uy = dx / n, dy / n
@@ -174,7 +172,7 @@ def _draw_lips_rounded(img, cx: float, cy: float, r: float):
               fill=COLOR_LIPS, outline=COLOR_LIPS_OUTLINE, width=4)
     pr2 = int(pr * 0.36)
     d.ellipse((px - pr2, py - pr2, px + pr2, py + pr2),
-              fill=COLOR_MOUTH_DARK if False else (60, 30, 35, 255))
+               fill=(60, 30, 35, 255))
 
 
 def _draw_lips_pushed(img, cx: float, cy: float):
@@ -260,9 +258,8 @@ def render_hint(shape: str) -> Image.Image:
     if shape not in _FORMS:
         shape = "neutral_schwa"
 
-    mode, symbol, label = _FORMS[shape]
+    mode, _symbol, _label = _FORMS[shape]
     img = _render_base(HINT_SIZE)
-    d = ImageDraw.Draw(img)
 
     # Координаты под анатомию Adultvocaltract_clean.jpeg (377×500).
     # Рот (передний край зубов): ~(75, 165).
@@ -348,35 +345,103 @@ def render_hint(shape: str) -> Image.Image:
     return img
 
 
-def render_hint_strip(hints: list[ArticulationHint]) -> Image.Image:
-    """Горизонтальная полоска подсказок с подписями под каждой картинкой."""
+def render_hint_strip(hints: list[ArticulationHint],
+                       max_width: int | None = None) -> Image.Image:
+    """Горизонтальная полоска подсказок с подписями под каждой картинкой.
+
+    Если полоса получается шире `max_width`, размер каждой картинки
+    уменьшается пропорционально. Это защищает от того, чтобы полоса
+    вылезала за пределы пузыря со словом или монитора.
+    """
     if not hints:
         return Image.new("RGBA", (1, 1), (0, 0, 0, 0))
     pad = 14
-    label_h = 70   # высота полосы под картинкой для подписи
-    cell_w = HINT_SIZE + pad
-    total_w = cell_w * len(hints) + pad
-    total_h = HINT_SIZE + label_h + pad * 2
+    label_h = 110  # высота полосы под картинкой для подписи (1-2 строки)
+    n = len(hints)
+
+    # 1) Считаем, влезет ли полоса при полном размере. Если нет -
+    #    уменьшаем hint-картинки так, чтобы полоса была <= max_width.
+    cell_w_full = HINT_SIZE + pad
+    full_w = cell_w_full * n + pad
+    if max_width is not None and full_w > max_width:
+        # Уменьшаем размер картинок так, чтобы полоса влезла. Запас 4px
+        # справа/слева, чтобы текст не обрезался.
+        target_w = max_width
+        # target_w = n * (size + pad) + pad  =>  size = (target_w - pad*(n+1)) / n
+        size = max(120, int((target_w - pad * (n + 1)) / n))
+    else:
+        size = HINT_SIZE
+
+    cell_w = size + pad
+    total_w = cell_w * n + pad
+    total_h = size + label_h + pad * 2
     out = Image.new("RGBA", (total_w, total_h), (0, 0, 0, 0))
-    f_sym = ImageFont.truetype(FONT_BOLD, 30)
-    f_label = ImageFont.truetype(FONT_REGULAR, 15)
+    f_sym = ImageFont.truetype(FONT_BOLD, max(14, int(size * 30 / 360)))
+    f_label = ImageFont.truetype(FONT_REGULAR, max(10, int(size * 15 / 360)))
+    chip_h = max(28, int(size * 40 / 360))
+    chip_pad = max(20, int(size * 28 / 360))
+    label_max_w = size - 4   # текст подписи не шире картинки
     for i, hint in enumerate(hints):
-        pic = render_hint(hint.shape)
+        pic = render_hint(hint.shape).resize((size, size), Image.LANCZOS)
         out.alpha_composite(pic, (pad + i * cell_w, pad))
         d = ImageDraw.Draw(out)
-        cx = pad + i * cell_w + HINT_SIZE // 2
+        cx = pad + i * cell_w + size // 2
         # Чип с IPA-символом под картинкой.
         sw = int(d.textlength(hint.symbol, font=f_sym))
-        chip_y = HINT_SIZE + pad + 4
-        chip_w = sw + 28
-        chip_h = 40
-        d.rounded_rectangle((cx - chip_w / 2, chip_y,
-                             cx + chip_w / 2, chip_y + chip_h),
-                            radius=16, fill=COLOR_CHIP_FILL,
+        chip_y = size + pad + 4
+        chip_w_local = sw + chip_pad
+        d.rounded_rectangle((cx - chip_w_local / 2, chip_y,
+                             cx + chip_w_local / 2, chip_y + chip_h),
+                            radius=max(8, int(size * 16 / 360)),
+                            fill=COLOR_CHIP_FILL,
                             outline=COLOR_CHIP_OUTLINE, width=2)
         d.text((cx, chip_y + chip_h / 2), hint.symbol, fill=COLOR_LABEL,
                font=f_sym, anchor="mm")
-        # Подпись русским языком под чипом.
-        d.text((cx, chip_y + chip_h + 8), hint.label, fill=COLOR_LABEL,
-               font=f_label, anchor="mt")
+        # Подпись русским языком под чипом - переносим по словам,
+        # чтобы длинный текст влезал по ширине картинки.
+        _draw_wrapped(d, (cx, chip_y + chip_h + 6),
+                      _wrap_text(d, hint.label, f_label, label_max_w),
+                      f_label, COLOR_LABEL)
     return out
+
+
+def _wrap_text(d: ImageDraw.ImageDraw, text: str, font,
+               max_w: int) -> str:
+    """Собрать строку, перенося по словам, чтобы она влезла в max_w.
+    Возвращает строку с одним разрывом строки ("\n") или без.
+    Если и одно слово не влезает - обрезаем с многоточием."""
+    words = text.split()
+    if not words:
+        return ""
+    if d.textlength(text, font=font) <= max_w:
+        return text
+    line1 = ""
+    line2_words: list[str] = []
+    for w in words:
+        trial = (line1 + " " + w).strip() if line1 else w
+        if d.textlength(trial, font=font) <= max_w:
+            line1 = trial
+        else:
+            # Не влезает в line1 - переносим в line2.
+            line2_words.append(w)
+    line2 = " ".join(line2_words)
+    if d.textlength(line2, font=font) > max_w:
+        # Не влезает даже в одну строку - обрезаем.
+        while line2 and d.textlength(line2 + "…", font=font) > max_w:
+            line2 = line2[:-1]
+        if line2.endswith((" ", ",", ".")):
+            line2 = line2[:-1]
+        line2 = line2 + "…"
+    if line2:
+        return line1 + "\n" + line2
+    return line1
+
+
+def _draw_wrapped(d: ImageDraw.ImageDraw, xy: tuple[int, int], text: str,
+                  font, fill) -> None:
+    """Нарисовать текст с переносами (в тексте могут быть "\n") в указанной
+    точке с якорем "mt" (по верхнему центру)."""
+    x, y = xy
+    for i, line in enumerate(text.split("\n")):
+        d.text((x, y + i * (font.getbbox("Ay")[3] + 2)), line,
+               fill=fill, font=font, anchor="mt")

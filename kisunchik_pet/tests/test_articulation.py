@@ -6,7 +6,6 @@ from pathlib import Path
 
 from core.articulation import ArticulationGuide, is_ipa
 
-
 GUIDE_JSON = """{
     "version": 1,
     "_shapes": {

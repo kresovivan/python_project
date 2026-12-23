@@ -82,8 +82,8 @@ class TestBubbleImage(unittest.TestCase):
 class TestBubbleWithHints(unittest.TestCase):
     def test_hints_make_bubble_taller(self):
         """Плашка подсказок удлиняет картинку, не расширяет пузырь."""
-        from core.articulation_render import render_hint_strip
         from core.articulation import ArticulationHint
+        from core.articulation_render import render_hint_strip
         maker = BubbleImage(min_width=340, max_width=760)
         plain = maker.render("cat", "кэт", "кот")
         hints_img = render_hint_strip([

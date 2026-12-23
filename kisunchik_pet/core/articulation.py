@@ -15,7 +15,6 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-
 # IPA-блоки в Unicode: «Расширенная фонетическая» и не только.
 # Греческие θ (U+03B8), ð — отдельный символ (U+00F0), ʃ, ʒ, ŋ, æ, ʌ, ə,
 # ɝ, ɹ лежат в IPA Extensions и Spacing Modifier Letters. θ/ð выделены

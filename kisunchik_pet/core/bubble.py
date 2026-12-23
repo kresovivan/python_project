@@ -19,7 +19,7 @@ FONT_BOLD = r"C:\Windows\Fonts\segoeuib.ttf"
 
 # Фиксированные размеры текста. Менять можно здесь - пузырь подстроится.
 TITLE_SIZE = 40
-SUBTITLE_SIZE = 24
+SUBTITLE_SIZE = 30
 TEXT_SIZE = 24
 
 

@@ -5,6 +5,7 @@ settings.json
 .vs/
 build/
 dist/
+release/
 app/
 # Оставляем KisunchikPet.spec для воспроизводимой сборки (явное имя)
 !KisunchikPet.spec

@@ -86,7 +86,7 @@
     "l":   {"shape": "tongue_alveolar",            "label": "Язык у дёсен, воздух по бокам"},
     "ɫ":   {"shape": "tongue_velar",               "label": "Тёмный «л»: язык назад"},
     "r":   {"shape": "tongue_curled_back",         "label": "Язык загнут назад"},
-    "ɹ":   {"shape": "tongue_curled_back",         "label": "Амер. «r»: язык загнут"},
+    "ɹ":   {"shape": "tongue_curled_back",         "label": "Язык загнут"},
     "j":   {"shape": "tongue_high_front",          "label": "Язык высоко, как «й»"},
     "w":   {"shape": "lips_rounded_strong",        "label": "Губы сильной трубочкой"},
     "ʍ":   {"shape": "lips_rounded_strong",        "label": "Как «w», но без голоса"}

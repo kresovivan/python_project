@@ -411,18 +411,25 @@ class KisunchikApp:
         self._card_word = word
         if self.progress is not None:
             self.progress.save()  # пишет только при изменениях
-        # В подзаголовке - транскрипция и название блока: видно,
-        # из какой темы слово.
+        # В подзаголовке - IPA + русская транскрипция и название блока:
+        # видно, как читается и из какой темы слово.
         cat_title = self.tutor.category_title(word.category)
-        subtitle = f"{word.transcription} · {cat_title}" if cat_title \
-            else word.transcription
+        if word.ipa:
+            transcription = f"{word.ipa}  {word.transcription}"
+        else:
+            transcription = word.transcription
+        subtitle = f"{transcription} · {cat_title}" if cat_title \
+            else transcription
         # Плашка артикуляции: только при включённой настройке и если
         # у слова есть IPA-произношение с известными звуками.
         hints_image = None
         if self.settings.show_articulation and word.ipa:
             hints = self.articulation.hints_for(word.ipa)
             if hints:
-                hints_image = render_hint_strip(hints)
+                # Подсказки не должны быть шире карточки - иначе
+                # вылезают за монитор на правом экране.
+                hints_image = render_hint_strip(
+                    hints, max_width=self.bubble_maker.max_width)
         self._card_image = self.bubble_maker.render(
             title=word.en,
             subtitle=subtitle,
@@ -706,7 +713,7 @@ class KisunchikApp:
         убивать всю анимацию - пишем в журнал и живём дальше."""
         try:
             self.tick()
-        except Exception:
+        except Exception:  # кадр не должен убивать анимацию  # noqa: BLE001
             import traceback
             self._log(traceback.format_exc())
             if self._running:

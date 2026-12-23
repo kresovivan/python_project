@@ -206,7 +206,7 @@ class Speaker:
                     break
                 try:
                     self._say_one(sapi, text)
-                except Exception as exc:  # одна фраза не должна убивать поток
+                except Exception as exc:  # одна фраза не должна убивать поток  # noqa: BLE001
                     self.speech_error = str(exc)
         except OSError as exc:
             self.error = str(exc)
@@ -226,7 +226,7 @@ class Speaker:
             try:
                 self._say_online(text, lang)
                 return
-            except Exception as exc:
+            except Exception as exc:  # онлайн может упасть по любой причине  # noqa: BLE001
                 # Нет сети или Google ответил ошибкой - честно говорим
                 # офлайн-голосом и пишем, почему.
                 self.speech_error = f"онлайн недоступен ({exc}), говорю офлайн"

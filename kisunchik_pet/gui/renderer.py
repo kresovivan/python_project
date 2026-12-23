@@ -176,5 +176,5 @@ class LayeredRenderer:
         if self._log:
             try:
                 self._log(message)
-            except Exception:
+            except Exception:  # логгер может упасть  # noqa: BLE001,S110
                 pass
