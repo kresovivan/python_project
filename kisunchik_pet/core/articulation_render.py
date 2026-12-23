@@ -21,9 +21,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 from core.articulation import ArticulationHint
 
-# Размер одной картинки на экране: 360 px. Внутри 3 штуки помещаются под
-# пузырём со словом на типичном 1920×1080.
-HINT_SIZE = 360
+# Размер одной картинки на экране: 480 px. Крупнее — чтобы буквы и
+# текстовые подписи было видно даже при масштабе 200%.
+HINT_SIZE = 480
 
 FONT_REGULAR = r"C:\Windows\Fonts\segoeui.ttf"
 FONT_BOLD = r"C:\Windows\Fonts\segoeuib.ttf"
@@ -88,7 +88,7 @@ COLOR_LIPS = (236, 110, 130, 255)
 COLOR_LIPS_OUTLINE = (190, 70, 90, 255)
 COLOR_AIR = (60, 110, 180, 255)
 COLOR_AIR_DARK = (40, 80, 140, 255)
-COLOR_LABEL = (60, 50, 45, 255)
+COLOR_LABEL = (0, 0, 0, 255)
 COLOR_CHIP_FILL = (255, 248, 236, 245)
 COLOR_CHIP_OUTLINE = (210, 150, 100, 255)
 
@@ -356,7 +356,7 @@ def render_hint_strip(hints: list[ArticulationHint],
     if not hints:
         return Image.new("RGBA", (1, 1), (0, 0, 0, 0))
     pad = 14
-    label_h = 110  # высота полосы под картинкой для подписи (1-2 строки)
+    label_h = 150  # высота полосы под картинкой для подписи (1-2 строки)
     n = len(hints)
 
     # 1) Считаем, влезет ли полоса при полном размере. Если нет -
@@ -376,10 +376,10 @@ def render_hint_strip(hints: list[ArticulationHint],
     total_w = cell_w * n + pad
     total_h = size + label_h + pad * 2
     out = Image.new("RGBA", (total_w, total_h), (0, 0, 0, 0))
-    f_sym = ImageFont.truetype(FONT_BOLD, max(14, int(size * 30 / 360)))
-    f_label = ImageFont.truetype(FONT_REGULAR, max(10, int(size * 15 / 360)))
-    chip_h = max(28, int(size * 40 / 360))
-    chip_pad = max(20, int(size * 28 / 360))
+    f_sym = ImageFont.truetype(FONT_BOLD, max(28, int(size * 48 / 480)))
+    f_label = ImageFont.truetype(FONT_BOLD, max(18, int(size * 28 / 480)))
+    chip_h = max(36, int(size * 48 / 480))
+    chip_pad = max(24, int(size * 32 / 480))
     label_max_w = size - 4   # текст подписи не шире картинки
     for i, hint in enumerate(hints):
         pic = render_hint(hint.shape).resize((size, size), Image.LANCZOS)
@@ -392,14 +392,14 @@ def render_hint_strip(hints: list[ArticulationHint],
         chip_w_local = sw + chip_pad
         d.rounded_rectangle((cx - chip_w_local / 2, chip_y,
                              cx + chip_w_local / 2, chip_y + chip_h),
-                            radius=max(8, int(size * 16 / 360)),
+                             radius=max(10, int(size * 16 / 480)),
                             fill=COLOR_CHIP_FILL,
                             outline=COLOR_CHIP_OUTLINE, width=2)
         d.text((cx, chip_y + chip_h / 2), hint.symbol, fill=COLOR_LABEL,
                font=f_sym, anchor="mm")
         # Подпись русским языком под чипом - переносим по словам,
         # чтобы длинный текст влезал по ширине картинки.
-        _draw_wrapped(d, (cx, chip_y + chip_h + 6),
+        _draw_wrapped(d, (cx, chip_y + chip_h + 24 + int(size * 8 / 480)),
                       _wrap_text(d, hint.label, f_label, label_max_w),
                       f_label, COLOR_LABEL)
     return out
@@ -442,6 +442,8 @@ def _draw_wrapped(d: ImageDraw.ImageDraw, xy: tuple[int, int], text: str,
     """Нарисовать текст с переносами (в тексте могут быть "\n") в указанной
     точке с якорем "mt" (по верхнему центру)."""
     x, y = xy
+    bb = font.getbbox("Ay")
+    line_h = (bb[3] - bb[1]) + 8  # высота символа + небольшой зазор
     for i, line in enumerate(text.split("\n")):
-        d.text((x, y + i * (font.getbbox("Ay")[3] + 2)), line,
-               fill=fill, font=font, anchor="mt")
+        ly = y + i * line_h
+        d.text((x, ly), line, fill=fill, font=font, anchor="mt")
