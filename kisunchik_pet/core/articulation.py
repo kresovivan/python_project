@@ -60,7 +60,7 @@ class ArticulationGuide:
                     shape=info["shape"], label=info["label"], symbol=sym)
 
     def hints_for(self, transcription: str, max_hints: int = 3) -> list[ArticulationHint]:
-        """Подсказки для слова: сначала приоритетные, потом остальные.
+        """Подсказки для слова: сначала приоритетные, потом все остальные.
 
         Приоритет — список звуков, которых в русском нет (θ, ð, w...).
         Они самые полезные: пользователь обычно уже знает, как говорить
@@ -68,6 +68,8 @@ class ArticulationGuide:
 
         Дубли по форме рта склеиваются: «θ» и «ð» оба хотят «язык между
         зубами», и двух одинаковых картинок в полоске не нужно.
+
+        Показываем ВСЕ звуки слова, для которых есть схемы.
         """
         if not transcription:
             return []
@@ -86,10 +88,8 @@ class ArticulationGuide:
             if len(out) >= max_hints:
                 return out
 
-        # Второй проход: все IPA подряд, кроме уже добавленных.
+        # Второй проход: все звуки из транскрипции, для которых есть схемы.
         for ch in transcription:
-            if not is_ipa(ch):
-                continue
             hint = self._sounds.get(ch)
             if hint is None or hint.shape in seen_shapes:
                 continue
