@@ -224,31 +224,31 @@ def _add_label(img, text: str, sub: str = ""):
                fill=COLOR_LABEL, font=f_label, anchor="mt")
 
 
-# Каталог: имя формы -> (функция рисования, IPA-символ, подпись).
-# Подпись короткая, на русском, чтобы сразу было понятно.
+# Каталог: имя формы -> (функция рисования, IPA-символ, подпись-описание).
+# Подписи в стиле русских учебников: класс звука + положение органов речи.
 _FORMS: dict = {
-    "tongue_between_teeth":     ("tip",   "θ", "Кончик между зубами"),
-    "tongue_between_teeth_voiced": ("tip", "ð", "Кончик между зубами"),
-    "tongue_behind_teeth":      ("near",  "t", "У дёсен"),
-    "tongue_alveolar":          ("near",  "d", "У дёсен"),
-    "tongue_palatal":           ("front",  "ʃ", "Язык к нёбу"),
-    "tongue_velar":             ("back",   "k", "К заднему нёбу"),
-    "tongue_uvular":            ("back",   "q", "К заднему нёбу"),
-    "tongue_curled_back":       ("curl",   "ɝ", "Загнут назад"),
-    "tongue_high_front":        ("front",  "i", "Язык высоко"),
-    "tongue_low_front":         ("low",    "æ", "Язык низко"),
-    "tongue_low_back":          ("back_low", "ɑ", "Язык назад-вниз"),
-    "tongue_low_back_rounded":  ("back_low_r", "ɔ", "Губы трубочкой"),
-    "tongue_mid_central":       ("mid",    "ə", "Язык расслаблен"),
-    "lips_open_wide":           ("open_wide", "a", "Рот широко открыт"),
-    "lips_open_mid":            ("open_mid",  "ɛ", "Рот полуоткрыт"),
-    "lips_open_small":          ("open_small","ɪ", "Рот чуть открыт"),
-    "lips_neutral":             ("neutral",   "n", "Рот закрыт"),
-    "lips_rounded":             ("rounded",   "u", "Губы трубочкой"),
-    "lips_rounded_strong":      ("rounded_s", "u", "Губы сильной трубочкой"),
-    "lips_pushed":              ("pushed",    "ʃ", "Губы вытянуты вперёд"),
-    "neutral_schwa":            ("neutral",   "ə", "Язык расслаблен"),
-    "nasal_air":                ("nasal",     "ŋ", "Воздух через нос"),
+    "tongue_between_teeth":     ("tip",   "θ", "Беззвонкий фрикативный. Кончик языка между зубами"),
+    "tongue_between_teeth_voiced": ("tip", "ð", "Звонкий фрикативный. Кончик языка между зубами"),
+    "tongue_behind_teeth":      ("near",  "t", "Беззвонкий взрывной. Язык у дёсен"),
+    "tongue_alveolar":          ("near",  "d", "Звонкий взрывной. Язык у дёсен"),
+    "tongue_palatal":           ("front",  "ʃ", "Беззвонкий шипящий. Язык к нёбу, губы трубочкой"),
+    "tongue_velar":             ("back",   "k", "Беззвонкий взрывной. Язык у мягкого нёба"),
+    "tongue_uvular":            ("back",   "q", "Беззвонкий взрывной. Язык у корня нёба"),
+    "tongue_curled_back":       ("curl",   "ɝ", "Звонкий аппроксимант. Язык загнут назад"),
+    "tongue_high_front":        ("front",  "i", "Гласный передний. Язык высоко, рот почти закрыт"),
+    "tongue_low_front":         ("low",    "æ", "Гласный передний. Язык низко, рот широко"),
+    "tongue_low_back":          ("back_low", "ɑ", "Гласный задний. Язык низко и назад, рот широко"),
+    "tongue_low_back_rounded":  ("back_low_r", "ɔ", "Гласный задний огублённый. Губы трубочкой"),
+    "tongue_mid_central":       ("mid",    "ə", "Гласный средний. Язык расслаблен, рот полуоткрыт"),
+    "lips_open_wide":           ("open_wide", "a", "Гласный передний. Рот широко открыт"),
+    "lips_open_mid":            ("open_mid",  "ɛ", "Гласный передний. Рот полуоткрыт"),
+    "lips_open_small":          ("open_small","ɪ", "Гласный передний. Рот чуть открыт"),
+    "lips_neutral":             ("neutral",   "n", "Звонкий назальный. Язык у нёба, рот закрыт"),
+    "lips_rounded":             ("rounded",   "u", "Гласный задний огублённый. Губы трубочкой"),
+    "lips_rounded_strong":      ("rounded_s", "u", "Гласный задний. Губы сильной трубочкой"),
+    "lips_pushed":              ("pushed",    "ʃ", "Беззвонкий шипящий. Губы вытянуты вперёд"),
+    "neutral_schwa":            ("neutral",   "ə", "Гласный средний. Язык расслаблен"),
+    "nasal_air":                ("nasal",     "ŋ", "Звонкий назальный. Воздух через нос, язык у мягкого нёба"),
 }
 
 
@@ -397,12 +397,40 @@ def render_hint_strip(hints: list[ArticulationHint],
                             outline=COLOR_CHIP_OUTLINE, width=2)
         d.text((cx, chip_y + chip_h / 2), hint.symbol, fill=COLOR_LABEL,
                font=f_sym, anchor="mm")
-        # Подпись русским языком под чипом - переносим по словам,
-        # чтобы длинный текст влезал по ширине картинки.
-        _draw_wrapped(d, (cx, chip_y + chip_h + 24 + int(size * 8 / 480)),
-                      _wrap_text(d, hint.label, f_label, label_max_w),
-                      f_label, COLOR_LABEL)
+        # Подпись русским языком под чипом - переносим по словам.
+        wrapped = _wrap_text(d, hint.label, f_label, label_max_w)
+        text_y = chip_y + chip_h + 24 + int(size * 8 / 480)
+        # Сначала рисуем белую плашку под текстом - чтобы чёрный текст
+        # был виден на любом фоне пузыря.
+        _draw_text_background(d, cx, text_y, wrapped, f_label, label_max_w,
+                              size, chip_h)
+        _draw_wrapped(d, (cx, text_y), wrapped, f_label, COLOR_LABEL)
     return out
+
+
+def _draw_text_background(d: ImageDraw.ImageDraw, cx: int, y: int,
+                          text: str, font, max_w: int,
+                          img_w: int, chip_h: int) -> None:
+    """Нарисовать белую плашку под текстовой подписью."""
+    pad_x = 10
+    pad_y = 4
+    lines = text.split("\n")
+    line_h = font.getbbox("Ay")[3] - font.getbbox("Ay")[1] + 8
+    total_h = len(lines) * line_h
+    # Найти ширину самой длинной строки.
+    max_line_w = 0
+    for line in lines:
+        lw = int(d.textlength(line, font=font))
+        max_line_w = max(max_line_w, lw)
+    text_w = max(max_line_w, 40) + pad_x * 2
+    box_w = min(text_w, img_w - 4)
+    x0 = cx - box_w // 2
+    y0 = y - pad_y
+    y1 = y + total_h + pad_y
+    d.rounded_rectangle((x0, y0, x0 + box_w, y1),
+                        radius=6,
+                        fill=(255, 255, 255, 240),
+                        outline=None, width=0)
 
 
 def _wrap_text(d: ImageDraw.ImageDraw, text: str, font,

@@ -179,6 +179,22 @@ class Speaker:
         """Поменять голос: sapi:auto, sapi:slow, gtts:co.uk и т.п."""
         self._voice_spec = spec
 
+    def _test_online(self) -> None:
+        """Проверить, работает ли онлайн-озвучка (GTTS).
+        
+        Если SAPI не работает, переключаемся на первый доступный GTTS.
+        """
+        # Переключаемся на онлайн-голос для теста.
+        self._voice_spec = "gtts:co.uk"
+        lang = "en-gb"
+        try:
+            self._say_online("test", lang)
+            self.voice = "Онлайн (GTTS)"
+            self.ready = True
+            self.speech_error = None
+        except Exception as exc:  # noqa: BLE001
+            self.error = f"Онлайн недоступен ({exc}), SAPI тоже не работает"
+
     # --- поток диктора ---
 
     def _start(self) -> None:
@@ -196,26 +212,35 @@ class Speaker:
         ole32 = ctypes.windll.ole32
         ole32.CoInitialize(None)
         sapi = None
+        sapi_ok = False
         try:
             sapi = _SapiVoice()
-            self.voice = "SAPI + онлайн"
-            self.ready = True
-            while True:
-                text = words.get()
-                if text is None:  # команда на завершение
-                    break
-                try:
-                    self._say_one(sapi, text)
-                except Exception as exc:  # одна фраза не должна убивать поток  # noqa: BLE001
-                    self.speech_error = str(exc)
+            # Тестируем SAPI: произносим тишину и проверяем результат.
+            hr = sapi.speak("", flags=0)
+            sapi_ok = (hr == 0)
+            if sapi_ok:
+                self.voice = "SAPI + онлайн"
+                self.ready = True
+            else:
+                self.error = f"SAPI не работает (hr={hr:#x}), fallback на онлайн"
         except OSError as exc:
             self.error = str(exc)
         finally:
             if sapi is not None:
                 sapi.release()
             ole32.CoUninitialize()
-            if gen == self._generation:  # старый поток не трогает ready нового
-                self.ready = False
+        # Если SAPI не работает — пробуем GTTS.
+        if not sapi_ok:
+            self._test_online()
+        # Основной цикл.
+        while True:
+            text = words.get()
+            if text is None:  # команда на завершение
+                break
+            try:
+                self._say_one_gen(sapi, text, sapi_ok)
+            except Exception as exc:  # одна фраза не должна убивать поток  # noqa: BLE001
+                self.speech_error = str(exc)
 
     def _say_one(self, sapi: _SapiVoice, text: str) -> None:
         """Произнести одну фразу текущим голосом."""
@@ -230,6 +255,56 @@ class Speaker:
                 # Нет сети или Google ответил ошибкой - честно говорим
                 # офлайн-голосом и пишем, почему.
                 self.speech_error = f"онлайн недоступен ({exc}), говорю офлайн"
+        # Офлайн: персонаж или конкретный установленный голос.
+        rate = pitch = 0
+        name = None
+        for persona, _label, r, p in PERSONAS:
+            if persona == spec:
+                rate, pitch = r, p
+                break
+        else:
+            if spec.startswith("sapi:") and spec != "sapi:auto":
+                name = spec[5:]
+        hr = sapi.speak(_ssml(text, name, rate, pitch))
+        if hr == 0:
+            self.said_count += 1
+            self.speech_error = None
+        else:
+            hr = sapi.speak(text, flags=0)
+            if hr == 0:
+                self.said_count += 1
+                self.speech_error = None
+            else:
+                self.speech_error = f"Speak: {hr & 0xFFFFFFFF:#x}"
+
+    def _say_one_gen(self, sapi: _SapiVoice, text: str, sapi_ok: bool) -> None:
+        """Произнести одну фразу с учётом состояния SAPI (gen-вариант)."""
+        spec = self._voice_spec
+        if spec.startswith("gtts:"):
+            lang = next((code for s, _l, code in ONLINE_VOICES if s == spec),
+                        "en-gb")
+            try:
+                self._say_online(text, lang)
+                return
+            except Exception as exc:  # онлайн может упасть по любой причине  # noqa: BLE001
+                self.speech_error = f"онлайн недоступен ({exc}), говорю офлайн"
+                # Даже если SAPI был ok, онлайн упал - пробуем офлайн.
+        # Если SAPI не работает — не пытаемся его использовать.
+        if not sapi_ok:
+            # SAPI недоступен, но пользователь выбрал офлайн-голос.
+            # Пробуем fallback на онлайн.
+            if spec.startswith("sapi:"):
+                self.speech_error = "SAPI недоступен, пробуем онлайн"
+                # Fallback на GTTS.
+                lang = "en-gb"
+                try:
+                    self._say_online(text, lang)
+                    return
+                except Exception as exc:  # noqa: BLE001
+                    self.speech_error = f"оба голоса недоступны: SAPI + {exc}"
+                    return
+            self.speech_error = "SAPI недоступен, нужен онлайн-голос (gtts:*)"
+            return
         # Офлайн: персонаж или конкретный установленный голос.
         rate = pitch = 0
         name = None
