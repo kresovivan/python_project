@@ -91,7 +91,7 @@ class TestPronunciationFile(unittest.TestCase):
                              pronunciation_path=ASSETS / "pronunciation.json")
         word = tutor.word_by_en("length")
         self.assertIsNotNone(word)
-        hints = guide.hints_for(word.ipa)
+        hints = guide.hints_for(word.ipa, max_hints=4)
         self.assertTrue(any(h.symbol == "θ" for h in hints),
                         f"θ не найден в {word.ipa}")
 

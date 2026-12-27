@@ -48,7 +48,7 @@ class TestArticulationGuide(unittest.TestCase):
             self.guide = ArticulationGuide(self.path)
 
     def test_priority_first(self):
-        """θ в think идёт первым — он в списке приоритетов."""
+        """θ в think идёт первым — он первый в транскрипции."""
         hints = self.guide.hints_for("θɪŋk")
         self.assertEqual(hints[0].symbol, "θ")
         self.assertEqual(hints[0].shape, "tongue_between_teeth")
@@ -80,10 +80,10 @@ class TestArticulationGuide(unittest.TestCase):
         empty = ArticulationGuide(Path("/no/such/file.json"))
         self.assertEqual(empty.hints_for("θɪŋk"), [])
 
-    def test_priority_prefers_priority(self):
-        """Звук из приоритета идёт раньше обычного, даже если стоит позже."""
-        hints = self.guide.hints_for("æθ")  # æ впереди, но θ в приоритете
-        self.assertEqual(hints[0].symbol, "θ")
+    def test_order_matches_transcription(self):
+        """Подсказки идут в порядке транскрипции, а не приоритета."""
+        hints = self.guide.hints_for("æθ")  # æ впереди в транскрипции
+        self.assertEqual(hints[0].symbol, "æ")
 
     def test_empty_transcription(self):
         """Пустая транскрипция — пустой результат, не падение."""
